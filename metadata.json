@@ -1,0 +1,6 @@
+{
+  "name": "Dispacito Risk Resistance",
+  "description": "Interactive bilingual (Arabic/English) fire and emergency information prototype featuring verified alert states, real news feeds, 48-hour weather preparedness, and a consent-based risk map.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
