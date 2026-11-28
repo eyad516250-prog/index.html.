@@ -24,11 +24,16 @@ import androidx.navigation.compose.rememberNavController
 import com.example.localization.AppLanguage
 import com.example.model.PortalSection
 import com.example.ui.DispacitoViewModel
+import com.example.ui.FacilityViewModel
+import com.example.ui.FirefighterViewModel
 import com.example.ui.components.DispacitoTopBar
 import com.example.ui.screens.AlertDetailScreen
 import com.example.ui.screens.CitizenScreen
+import com.example.ui.screens.CompaniesLoginScreen
+import com.example.ui.screens.FacilityDashboardScreen
+import com.example.ui.screens.FirefightersDashboardScreen
+import com.example.ui.screens.FirefightersLoginScreen
 import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LockedSectionScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.RiskMapScreen
 import com.example.ui.theme.DispacitoTheme
@@ -38,7 +43,7 @@ const val ROUTE_CITIZEN = "citizen"
 const val ROUTE_NEWS_DETAIL = "news_detail"
 const val ROUTE_ALERT_DETAIL = "alert_detail"
 const val ROUTE_RISK_MAP = "risk_map"
-const val ROUTE_COMPANIES_LOGIN = "companies_login"
+const val ROUTE_COMPANIES_PORTAL = "companies_portal"
 const val ROUTE_FIREFIGHTERS_LOGIN = "firefighters_login"
 
 class MainActivity : ComponentActivity() {
@@ -53,9 +58,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun DispacitoApp(
-    viewModel: DispacitoViewModel = viewModel()
+    viewModel: DispacitoViewModel = viewModel(),
+    facilityViewModel: FacilityViewModel = viewModel(),
+    firefighterViewModel: FirefighterViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ownerAuth by facilityViewModel.authState.collectAsStateWithLifecycle()
+    val facilityState by facilityViewModel.dashboardState.collectAsStateWithLifecycle()
+    val ffAuth by firefighterViewModel.authState.collectAsStateWithLifecycle()
+    val ffPortal by firefighterViewModel.portalState.collectAsStateWithLifecycle()
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_HOME
@@ -94,7 +106,7 @@ fun DispacitoApp(
                                 onSelectSection = { section ->
                                     when (section) {
                                         PortalSection.CITIZEN -> navController.navigate(ROUTE_CITIZEN)
-                                        PortalSection.COMPANIES -> navController.navigate(ROUTE_COMPANIES_LOGIN)
+                                        PortalSection.COMPANIES -> navController.navigate(ROUTE_COMPANIES_PORTAL)
                                         PortalSection.FIREFIGHTERS -> navController.navigate(ROUTE_FIREFIGHTERS_LOGIN)
                                     }
                                 }
@@ -156,42 +168,71 @@ fun DispacitoApp(
                             )
                         }
 
-                        composable(ROUTE_COMPANIES_LOGIN) {
-                            LockedSectionScreen(
-                                section = PortalSection.COMPANIES,
-                                lang = state.language,
-                                authState = state.companiesAuth,
-                                onAttemptSignIn = { email ->
-                                    viewModel.attemptLockedSignIn(PortalSection.COMPANIES, email)
-                                },
-                                onSignOut = { viewModel.signOutLockedSection(PortalSection.COMPANIES) },
-                                onClearFeedback = { viewModel.clearAuthFeedback(PortalSection.COMPANIES) },
-                                onAddAllowlistEmail = { email ->
-                                    viewModel.addAllowlistEmail(PortalSection.COMPANIES, email)
-                                },
-                                onRemoveAllowlistEmail = { email ->
-                                    viewModel.removeAllowlistEmail(PortalSection.COMPANIES, email)
-                                }
-                            )
+                        composable(ROUTE_COMPANIES_PORTAL) {
+                            val signedInOwner = ownerAuth.signedInOwnerEmail
+                            if (signedInOwner == null) {
+                                CompaniesLoginScreen(
+                                    lang = state.language,
+                                    authState = ownerAuth,
+                                    onSignIn = { email, pw -> facilityViewModel.signIn(email, pw) },
+                                    onConfigureInitialPassword = { email, pw, confirm ->
+                                        facilityViewModel.configureInitialPassword(email, pw, confirm)
+                                    },
+                                    onClearErrors = { facilityViewModel.clearAuthErrors() }
+                                )
+                            } else {
+                                FacilityDashboardScreen(
+                                    lang = state.language,
+                                    ownerEmail = signedInOwner,
+                                    uiState = facilityState,
+                                    onRefresh = { facilityViewModel.refreshTelemetry() },
+                                    onSaveSettings = { cfg, th ->
+                                        facilityViewModel.saveFacilitySettings(cfg, th)
+                                    },
+                                    onSaveFloorplanUri = { uri ->
+                                        facilityViewModel.saveFloorplanUri(uri)
+                                    },
+                                    onSignOut = { facilityViewModel.signOut() }
+                                )
+                            }
                         }
 
                         composable(ROUTE_FIREFIGHTERS_LOGIN) {
-                            LockedSectionScreen(
-                                section = PortalSection.FIREFIGHTERS,
-                                lang = state.language,
-                                authState = state.firefightersAuth,
-                                onAttemptSignIn = { email ->
-                                    viewModel.attemptLockedSignIn(PortalSection.FIREFIGHTERS, email)
-                                },
-                                onSignOut = { viewModel.signOutLockedSection(PortalSection.FIREFIGHTERS) },
-                                onClearFeedback = { viewModel.clearAuthFeedback(PortalSection.FIREFIGHTERS) },
-                                onAddAllowlistEmail = { email ->
-                                    viewModel.addAllowlistEmail(PortalSection.FIREFIGHTERS, email)
-                                },
-                                onRemoveAllowlistEmail = { email ->
-                                    viewModel.removeAllowlistEmail(PortalSection.FIREFIGHTERS, email)
-                                }
-                            )
+                            if (ffAuth.signedInEmail == null) {
+                                FirefightersLoginScreen(
+                                    lang = state.language,
+                                    authState = ffAuth,
+                                    onSignIn = { email -> firefighterViewModel.attemptSignIn(email) },
+                                    onClearFeedback = { firefighterViewModel.clearAuthFeedback() },
+                                    onAddAllowlistEmail = { email, role ->
+                                        firefighterViewModel.addAllowlistEmail(email, role)
+                                    },
+                                    onRemoveAllowlistEmail = { email ->
+                                        firefighterViewModel.removeAllowlistEmail(email)
+                                    }
+                                )
+                            } else {
+                                FirefightersDashboardScreen(
+                                    lang = state.language,
+                                    authState = ffAuth,
+                                    portalState = ffPortal,
+                                    onSelectFirefighter = { email ->
+                                        firefighterViewModel.selectTeamFirefighter(email)
+                                    },
+                                    onSaveProfile = { profile ->
+                                        firefighterViewModel.saveProfile(profile)
+                                    },
+                                    onSaveProfilePhoto = { uri ->
+                                        firefighterViewModel.saveProfilePhoto(uri)
+                                    },
+                                    onSaveConnectionAndThresholds = { cfg, th ->
+                                        firefighterViewModel.saveConnectionAndThresholds(cfg, th)
+                                    },
+                                    onClearUrlError = { firefighterViewModel.clearUrlError() },
+                                    onRefresh = { firefighterViewModel.refreshTelemetry() },
+                                    onSignOut = { firefighterViewModel.signOut() }
+                                )
+                            }
                         }
                     }
                 }
